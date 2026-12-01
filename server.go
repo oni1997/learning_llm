@@ -13,7 +13,11 @@ import (
 	"time"
 )
 
+//go:embed index.html
 var page []byte
+
+//go:embed style.css
+var stylesheet []byte
 
 // Pick the next character ID from the raw scores the model returned.
 func sample(logits []float32, temperature float64) int {
@@ -107,6 +111,10 @@ func (m *model) handler() http.Handler {
 	// The mux matches each HTTP method and path to its handler.
 	mux := http.NewServeMux()
 	// A buffered channel with two places limits how many generations run together.
+	mux.HandleFunc("GET /style.css", func(w http.ResponseWriter, r *http.Request) {
+    w.Header().Set("Content-Type", "text/css; charset=utf-8")
+    w.Write(stylesheet)
+	})
 	slots := make(chan struct{}, 2)
 	// The {$} pattern matches just the root page.
 	mux.HandleFunc("GET /{$}", func(w http.ResponseWriter, r *http.Request) {

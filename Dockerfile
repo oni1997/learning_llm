@@ -1,6 +1,6 @@
 FROM golang:1.24-alpine AS build
 WORKDIR /src
-COPY go.mod *.go index.html ./
+COPY go.mod *.go index.html style.css ./
 RUN CGO_ENABLED=0 go build -trimpath -o /mini-go .
 FROM scratch
 WORKDIR /app
