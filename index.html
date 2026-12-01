@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<head>
+    <meta charset="utf-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1">
+    <title>The Prompt Book · MiniGPT</title>
+
+    <style>
+        :root {
+            color-scheme: light;
+            font: 17px/1.55 Georgia, serif;
+            color: #2a2220;
+            background: #f6f2e9;
+        }
+
+        main {
+            max-width: 760px;
+            margin: 7vh auto;
+            padding: 0 24px;
+        }
+
+        header {
+            border-top: 5px solid #82362d;
+        }
+
+        h1 {
+            margin: 0.3em 0;
+            font-size: clamp(2.6rem, 8vw, 4.5rem);
+            line-height: 1;
+            letter-spacing: -0.055em;
+        }
+
+        small,
+        label,
+        output {
+            font: 600 0.85rem/1.5 system-ui, sans-serif;
+        }
+
+        small,
+        output {
+            color: #82362d;
+        }
+
+        form {
+            display: grid;
+            gap: 8px;
+        }
+
+        textarea,
+        button {
+            padding: 10px;
+            border: 1px solid #ab9f90;
+            border-radius: 4px;
+            font: inherit;
+        }
+
+        textarea {
+            resize: vertical;
+        }
+
+        button {
+            cursor: pointer;
+            background: #82362d;
+            color: white;
+        }
+
+        button:disabled {
+            opacity: 0.55;
+        }
+
+        section {
+            margin-top: 2rem;
+            border-top: 1px solid #ab9f90;
+        }
+
+        pre {
+            white-space: pre-wrap;
+            overflow-wrap: anywhere;
+            font: 1.1rem/1.6 Georgia, serif;
+        }
+    </style>
+</head>
+
+<body>
+    <main>
+        <header>
+            <p><small>MINIGPT / SHAKESPEARE</small></p>
+            <h1>The Prompt Book</h1>
+            <p>
+                Write an opening line and let a 10.8-million-parameter
+                character model continue the scene.
+            </p>
+        </header>
+
+        <form id="generation-form">
+            <label for="prompt">Opening line</label>
+            <textarea id="prompt" rows="2" required>First Citizen:</textarea>
+
+            <div>
+                <button id="start" type="submit">Continue the scene</button>
+                <button id="stop" type="button" disabled>Stop</button>
+            </div>
+
+            <output id="status" aria-live="polite"></output>
+        </form>
+
+        <section aria-label="Generated scene">
+            <pre id="scene"></pre>
+        </section>
+    </main>
+
+    <script>
+        const form = document.getElementById("generation-form");
+        const promptInput = document.getElementById("prompt");
+        const startButton = document.getElementById("start");
+        const stopButton = document.getElementById("stop");
+        const statusOutput = document.getElementById("status");
+        const scene = document.getElementById("scene");
+
+        // I keep the current controller here so the Stop button can cancel the request.
+        let activeRequest = null;
+
+        async function generateScene(event) {
+            event.preventDefault();
+
+            if (activeRequest) return;
+
+            const prompt = promptInput.value;
+            activeRequest = new AbortController();
+
+            startButton.disabled = true;
+            stopButton.disabled = false;
+            statusOutput.textContent = "Writing…";
+
+            // The Go server sends only the continuation, so I display the opening line first.
+            scene.textContent = prompt;
+
+            try {
+                const response = await fetch("/generate", {
+                    method: "POST",
+                    headers: {
+                        "Content-Type": "application/json"
+                    },
+                    body: JSON.stringify({ prompt }),
+                    signal: activeRequest.signal
+                });
+
+                if (!response.ok) {
+                    throw new Error(await response.text());
+                }
+
+                const reader = response.body.getReader();
+                const decoder = new TextDecoder();
+
+                // Network chunks can split a UTF-8 character. I reuse one decoder
+                // so it can finish that character when the next chunk arrives.
+                while (true) {
+                    const { done, value } = await reader.read();
+                    if (done) break;
+
+                    scene.append(decoder.decode(value, { stream: true }));
+                }
+
+                scene.append(decoder.decode());
+                statusOutput.textContent = "Complete.";
+            } catch (error) {
+                statusOutput.textContent =
+                    error.name === "AbortError" ? "Stopped." : error.message;
+            } finally {
+                activeRequest = null;
+                startButton.disabled = false;
+                stopButton.disabled = true;
+            }
+        }
+
+        form.addEventListener("submit", generateScene);
+
+        stopButton.addEventListener("click", () => {
+            activeRequest?.abort();
+        });
+    </script>
+</body>
+</html>

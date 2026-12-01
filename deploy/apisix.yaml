@@ -1,0 +1,13 @@
+apiVersion: apisix.apache.org/v2
+kind: ApisixRoute
+metadata:
+  name: mini-go
+spec:
+  http:
+    - name: demo
+      match:
+        hosts: []
+        paths: ["/", "/*"]
+      backends:
+        - serviceName: mini-go
+          servicePort: 80

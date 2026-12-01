@@ -1,0 +1,8 @@
+*.pt
+input.txt
+__pycache__/
+.venv/
+.ipynb_checkpoints/
+mini-go
+mini-go.exe
+mini-go-image.tar
